@@ -35,14 +35,16 @@
 
     /* Header */
     header {
-      height: 56px;
+      min-height: 56px;
       background-color: var(--bg-panel);
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0 20px;
+      padding: 8px 16px;
+      gap: 10px;
       flex-shrink: 0;
+      flex-wrap: wrap;
     }
 
     .logo {
@@ -60,7 +62,7 @@
 
     .header-actions {
       display: flex;
-      gap: 8px;
+      gap: 6px;
       align-items: center;
       flex-wrap: wrap;
     }
@@ -69,9 +71,9 @@
       background-color: var(--bg-input);
       color: var(--text-main);
       border: 1px solid var(--border);
-      padding: 7px 12px;
+      padding: 6px 11px;
       border-radius: 6px;
-      font-size: 0.85rem;
+      font-size: 0.83rem;
       cursor: pointer;
       transition: background 0.15s, border-color 0.15s;
     }
@@ -86,13 +88,14 @@
       cursor: not-allowed;
     }
 
-    .btn-primary {
+    .btn-primary, button.active {
       background-color: var(--accent);
       border-color: var(--accent);
+      color: #fff;
       font-weight: 500;
     }
 
-    .btn-primary:hover:not(:disabled) {
+    .btn-primary:hover:not(:disabled), button.active:hover:not(:disabled) {
       background-color: var(--accent-hover);
       border-color: var(--accent-hover);
     }
@@ -117,21 +120,48 @@
       overflow: hidden;
     }
 
-    /* Canvas Area */
+    /* Canvas Area — Scrollable & Zoomable */
+    .canvas-wrapper {
+      flex: 1;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background-image: radial-gradient(#26262e 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+
     .canvas-container {
       flex: 1;
+      overflow: auto;
+      position: relative;
+      display: flex;
+      padding: 28px;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .canvas-inner {
+      margin: auto;
+      position: relative;
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 24px;
-      position: relative;
-      background-image: radial-gradient(#26262e 1px, transparent 1px);
-      background-size: 20px 20px;
-      overflow: hidden;
+      min-width: min-content;
+      min-height: min-content;
     }
 
     /* Invisible long-press paste trap for mobile */
     .mobile-paste-trap {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 0;
+      height: 0;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .stage-paste-trap {
       position: absolute;
       inset: 0;
       z-index: 5;
@@ -141,7 +171,7 @@
       caret-color: transparent;
       border: none;
       outline: none;
-      font-size: 16px; /* Prevents iOS auto-zoom on focus */
+      font-size: 16px;
       -webkit-user-select: text;
       user-select: text;
     }
@@ -149,17 +179,52 @@
     .canvas-stage {
       position: relative;
       display: none;
-      max-width: 100%;
-      max-height: 100%;
       line-height: 0;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6);
+      border-radius: 4px;
     }
 
     canvas {
-      max-width: 100%;
-      max-height: calc(100vh - 110px);
-      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6);
-      border-radius: 4px;
       display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: 4px;
+    }
+
+    .canvas-stage.brush-mode {
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    /* Floating Zoom Bar */
+    .zoom-bar {
+      position: absolute;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      background-color: rgba(28, 28, 33, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 8px;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    }
+
+    .zoom-bar button {
+      padding: 4px 10px;
+      font-size: 0.85rem;
+    }
+
+    .zoom-label {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      min-width: 44px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
     }
 
     /* Crop Overlay */
@@ -187,10 +252,10 @@
 
     .crop-handle {
       position: absolute;
-      width: 14px;
-      height: 14px;
-      right: -7px;
-      bottom: -7px;
+      width: 16px;
+      height: 16px;
+      right: -8px;
+      bottom: -8px;
       background: var(--accent);
       border: 2px solid #fff;
       border-radius: 3px;
@@ -202,11 +267,11 @@
       z-index: 6;
       border: 2px dashed var(--border);
       border-radius: 12px;
-      padding: 48px 36px;
+      padding: 40px 28px;
       text-align: center;
       color: var(--text-muted);
       transition: border-color 0.2s, background 0.2s;
-      max-width: 460px;
+      max-width: 440px;
       pointer-events: none;
     }
 
@@ -221,15 +286,15 @@
     }
 
     .drop-prompt h2 {
-      font-size: 1.25rem;
+      font-size: 1.2rem;
       margin-bottom: 8px;
       color: var(--text-main);
     }
 
     .drop-prompt p {
-      font-size: 0.9rem;
+      font-size: 0.88rem;
       margin-bottom: 18px;
-      line-height: 1.4;
+      line-height: 1.45;
     }
 
     .prompt-actions {
@@ -250,17 +315,39 @@
     }
 
     .panel-section {
-      padding: 16px 20px;
+      padding: 15px 18px;
       border-bottom: 1px solid var(--border);
     }
 
     .panel-title {
-      font-size: 0.75rem;
+      font-size: 0.72rem;
       text-transform: uppercase;
       letter-spacing: 0.8px;
       color: var(--text-muted);
-      margin-bottom: 12px;
+      margin-bottom: 10px;
       font-weight: 600;
+    }
+
+    /* Brush Tool */
+    .brush-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .brush-row button {
+      flex: 1;
+    }
+
+    input[type="color"] {
+      width: 40px;
+      height: 32px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg-input);
+      padding: 2px;
+      cursor: pointer;
     }
 
     /* Transform Buttons */
@@ -272,7 +359,7 @@
 
     .transform-grid button {
       padding: 8px 4px;
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -291,12 +378,6 @@
       padding: 6px 4px;
       font-size: 0.78rem;
       text-align: center;
-    }
-
-    .crop-btn.active {
-      background-color: var(--accent);
-      border-color: var(--accent);
-      color: #fff;
     }
 
     .crop-actions {
@@ -325,7 +406,7 @@
 
     /* Sliders */
     .control-group {
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
 
     .control-group:last-child {
@@ -335,8 +416,8 @@
     .control-label {
       display: flex;
       justify-content: space-between;
-      font-size: 0.85rem;
-      margin-bottom: 6px;
+      font-size: 0.83rem;
+      margin-bottom: 5px;
     }
 
     .control-label span.val {
@@ -354,6 +435,7 @@
     .export-row {
       display: flex;
       gap: 8px;
+      margin-bottom: 8px;
     }
 
     .export-row select {
@@ -364,23 +446,27 @@
       flex: 1.4;
     }
 
+    .copy-full-btn {
+      width: 100%;
+    }
+
     /* Toast */
     .toast {
       position: fixed;
-      bottom: 20px;
+      bottom: 64px;
       left: 50%;
-      transform: translateX(-50%) translateY(20px);
+      transform: translateX(-50%) translateY(16px);
       background: #2a2a32;
       color: var(--text-main);
       border: 1px solid var(--border);
-      padding: 10px 18px;
+      padding: 9px 16px;
       border-radius: 8px;
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.2s, transform 0.2s;
       z-index: 100;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
     }
 
     .toast.show {
@@ -395,15 +481,15 @@
       }
       .sidebar {
         width: 100%;
-        height: 45vh;
+        height: 44vh;
         border-left: none;
         border-top: 1px solid var(--border);
       }
-      .canvas-container {
-        height: 55vh;
+      .canvas-wrapper {
+        height: 56vh;
       }
-      canvas {
-        max-height: calc(55vh - 48px);
+      .canvas-container {
+        padding: 16px;
       }
     }
   </style>
@@ -416,43 +502,73 @@
       <button id="undoBtn" disabled title="Undo">↩ Undo</button>
       <button id="redoBtn" disabled title="Redo">↪ Redo</button>
       <button id="resetBtn" class="btn-danger" disabled>Reset</button>
-      <button id="pasteBtn" title="Paste image from clipboard (Ctrl+V / Cmd+V)">Paste</button>
+      <button id="copyHeaderBtn" disabled title="Copy edited image to clipboard">Copy</button>
+      <button id="pasteBtn" title="Paste image from clipboard">Paste</button>
       <label class="file-label" for="fileInput">Upload</label>
       <input type="file" id="fileInput" accept="image/*" />
     </div>
   </header>
 
   <div class="workspace">
-    <main class="canvas-container" id="dropZone">
-      <div
-        id="mobilePasteTrap"
-        class="mobile-paste-trap"
-        contenteditable="true"
-        inputmode="none"
-        spellcheck="false"
-        aria-label="Long press to paste image"
-      ></div>
+    <div class="canvas-wrapper">
+      <main class="canvas-container" id="dropZone">
+        <div
+          id="mobilePasteTrap"
+          class="stage-paste-trap"
+          contenteditable="true"
+          inputmode="none"
+          spellcheck="false"
+          aria-label="Long press to paste image"
+        ></div>
 
-      <div class="drop-prompt" id="dropPrompt">
-        <h2>Drop or paste an image</h2>
-        <p>Press <strong>Ctrl+V</strong> / <strong>Cmd+V</strong>, <strong>long-press</strong> the canvas on mobile to paste, drag a file here, or browse your device.</p>
-        <div class="prompt-actions">
-          <label class="file-label btn-primary" for="fileInput">Choose File</label>
-          <button id="promptPasteBtn">Paste Image</button>
-        </div>
-      </div>
+        <div class="canvas-inner">
+          <div class="drop-prompt" id="dropPrompt">
+            <h2>Drop or paste an image</h2>
+            <p>Press <strong>Ctrl+V</strong> / <strong>Cmd+V</strong>, <strong>long-press</strong> the canvas on mobile to paste, drag a file here, or browse your device.</p>
+            <div class="prompt-actions">
+              <label class="file-label btn-primary" for="fileInput">Choose File</label>
+              <button id="promptPasteBtn">Paste Image</button>
+            </div>
+          </div>
 
-      <div class="canvas-stage" id="canvasStage">
-        <canvas id="canvas"></canvas>
-        <div class="crop-overlay" id="cropOverlay">
-          <div class="crop-box" id="cropBox">
-            <div class="crop-handle" id="cropHandle"></div>
+          <div class="canvas-stage" id="canvasStage">
+            <canvas id="canvas"></canvas>
+            <div class="crop-overlay" id="cropOverlay">
+              <div class="crop-box" id="cropBox">
+                <div class="crop-handle" id="cropHandle"></div>
+              </div>
+            </div>
           </div>
         </div>
+      </main>
+
+      <!-- Floating Zoom Controls -->
+      <div class="zoom-bar" id="zoomBar">
+        <button id="zoomOutBtn" title="Zoom Out">−</button>
+        <span class="zoom-label" id="zoomLabel">100%</span>
+        <button id="zoomInBtn" title="Zoom In">+</button>
+        <button id="zoomFitBtn" title="Fit to Screen">Fit</button>
       </div>
-    </main>
+    </div>
 
     <aside class="sidebar">
+      <!-- Brush Tool -->
+      <div class="panel-section">
+        <div class="panel-title">Brush</div>
+        <div class="brush-row">
+          <button id="brushToggleBtn" disabled>✎ Brush Off</button>
+          <input type="color" id="brushColor" value="#ef4444" disabled title="Brush color" />
+        </div>
+        <div class="control-group">
+          <div class="control-label"><span>Brush Size</span><span class="val" id="val-brushSize">8px</span></div>
+          <input type="range" id="brushSize" min="1" max="80" value="8" disabled />
+        </div>
+        <div class="control-group">
+          <div class="control-label"><span>Opacity</span><span class="val" id="val-brushOpacity">100%</span></div>
+          <input type="range" id="brushOpacity" min="10" max="100" value="100" disabled />
+        </div>
+      </div>
+
       <!-- Crop Tool -->
       <div class="panel-section">
         <div class="panel-title">Crop</div>
@@ -551,6 +667,7 @@
           </select>
           <button id="downloadBtn" class="btn-primary" disabled>Download</button>
         </div>
+        <button id="copyExportBtn" class="copy-full-btn" disabled>Copy Image to Clipboard</button>
       </div>
     </aside>
   </div>
@@ -567,10 +684,18 @@
     const mobilePasteTrap = document.getElementById('mobilePasteTrap');
     const toast = document.getElementById('toast');
 
+    const zoomBar = document.getElementById('zoomBar');
+    const zoomLabel = document.getElementById('zoomLabel');
+
     const cropOverlay = document.getElementById('cropOverlay');
     const cropBox = document.getElementById('cropBox');
     const cropHandle = document.getElementById('cropHandle');
     const cropActions = document.getElementById('cropActions');
+
+    const brushToggleBtn = document.getElementById('brushToggleBtn');
+    const brushColorInput = document.getElementById('brushColor');
+    const brushSizeInput = document.getElementById('brushSize');
+    const brushOpacityInput = document.getElementById('brushOpacity');
 
     const defaultState = {
       brightness: 100,
@@ -603,10 +728,20 @@
     let originalFilename = 'edited-image';
     let hasImage = false;
 
+    // Zoom state
+    let zoomScale = 1;
+
+    // Brush state
+    let brushEnabled = false;
+    let isDrawing = false;
+    let lastPoint = null;
+    const drawCanvas = document.createElement('canvas');
+    const drawCtx = drawCanvas.getContext('2d');
+
     // Crop state
-    let activeCropRatio = null; // null | 'free' | number (width / height)
+    let activeCropRatio = null;
     let cropRect = { x: 0, y: 0, w: 0, h: 0 };
-    let dragMode = null; // 'move' | 'resize'
+    let dragMode = null;
     let dragStart = { x: 0, y: 0, rect: null };
 
     const sliderIds = ['brightness', 'contrast', 'saturate', 'grayscale', 'sepia', 'hue', 'blur', 'invert'];
@@ -619,8 +754,8 @@
     }
 
     function setControlsEnabled(enabled) {
-      document.querySelectorAll('button, input[type="range"], select').forEach(el => {
-        if (el.id === 'undoBtn' || el.id === 'redoBtn' || el.id === 'pasteBtn' || el.id === 'promptPasteBtn') return;
+      document.querySelectorAll('button, input[type="range"], input[type="color"], select').forEach(el => {
+        if (['undoBtn', 'redoBtn', 'pasteBtn', 'promptPasteBtn'].includes(el.id)) return;
         el.disabled = !enabled;
       });
       updateHistoryButtons();
@@ -635,7 +770,11 @@
       if (historyIndex < history.length - 1) {
         history = history.slice(0, historyIndex + 1);
       }
-      history.push({ state: { ...state }, src: image.src });
+      history.push({
+        state: { ...state },
+        src: image.src,
+        drawSrc: drawCanvas.width ? drawCanvas.toDataURL('image/png') : null
+      });
       if (history.length > 25) history.shift();
       historyIndex = history.length - 1;
       updateHistoryButtons();
@@ -650,13 +789,45 @@
       });
     }
 
+    function applyZoom() {
+      if (!hasImage || !canvas.width || !canvas.height) return;
+      const w = Math.max(1, Math.round(canvas.width * zoomScale));
+      const h = Math.max(1, Math.round(canvas.height * zoomScale));
+      canvasStage.style.width = `${w}px`;
+      canvasStage.style.height = `${h}px`;
+      zoomLabel.textContent = `${Math.round(zoomScale * 100)}%`;
+    }
+
+    function fitToScreen() {
+      if (!hasImage || !canvas.width || !canvas.height) return;
+      const availW = Math.max(100, dropZone.clientWidth - 56);
+      const availH = Math.max(100, dropZone.clientHeight - 56);
+      zoomScale = Math.min(availW / canvas.width, availH / canvas.height, 1);
+      applyZoom();
+    }
+
     function render() {
       if (!image.src) return;
 
       const isRotated90 = Math.abs(state.rotate) % 180 === 90;
-      canvas.width = isRotated90 ? image.naturalHeight : image.naturalWidth;
-      canvas.height = isRotated90 ? image.naturalWidth : image.naturalHeight;
+      const nextW = isRotated90 ? image.naturalHeight : image.naturalWidth;
+      const nextH = isRotated90 ? image.naturalWidth : image.naturalHeight;
 
+      if (canvas.width !== nextW || canvas.height !== nextH) {
+        canvas.width = nextW;
+        canvas.height = nextH;
+        drawCanvas.width = image.naturalWidth;
+        drawCanvas.height = image.naturalHeight;
+        applyZoom();
+      }
+
+      ctx.save();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate((state.rotate * Math.PI) / 180);
+      ctx.scale(state.flipH, state.flipV);
+
+      // Draw filtered base image
       ctx.save();
       ctx.filter = `
         brightness(${state.brightness}%)
@@ -668,16 +839,20 @@
         blur(${state.blur}px)
         invert(${state.invert}%)
       `;
-
-      ctx.translate(canvas.width / 2, canvas.height / 2);
-      ctx.rotate((state.rotate * Math.PI) / 180);
-      ctx.scale(state.flipH, state.flipV);
       ctx.drawImage(image, -image.naturalWidth / 2, -image.naturalHeight / 2);
+      ctx.restore();
+
+      // Draw brush strokes on top (unfiltered)
+      if (drawCanvas.width && drawCanvas.height) {
+        ctx.drawImage(drawCanvas, -image.naturalWidth / 2, -image.naturalHeight / 2);
+      }
+
       ctx.restore();
     }
 
     function loadDataUrl(dataUrl, filename = 'pasted-image') {
       cancelCrop();
+      setBrushEnabled(false);
       originalDataUrl = dataUrl;
       originalFilename = filename;
       const newImg = new Image();
@@ -685,12 +860,17 @@
         image = newImg;
         hasImage = true;
         dropPrompt.style.display = 'none';
-        canvasStage.style.display = 'inline-block';
+        canvasStage.style.display = 'block';
+        zoomBar.style.display = 'flex';
         state = { ...defaultState };
+        drawCanvas.width = image.naturalWidth;
+        drawCanvas.height = image.naturalHeight;
+        drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
         history = [];
         historyIndex = -1;
         syncUI();
         render();
+        fitToScreen();
         pushHistory();
         setControlsEnabled(true);
       };
@@ -705,14 +885,14 @@
       reader.readAsDataURL(file);
     }
 
+    // Paste Handling (Desktop Ctrl+V + Mobile Long-Press)
     function handlePasteEvent(e) {
       const items = e.clipboardData && e.clipboardData.items;
       if (!items) return false;
       for (const item of items) {
         if (item.type.startsWith('image/')) {
           e.preventDefault();
-          const file = item.getAsFile();
-          loadFile(file);
+          loadFile(item.getAsFile());
           showToast('Image pasted from clipboard');
           return true;
         }
@@ -720,7 +900,6 @@
       return false;
     }
 
-    // Mobile long-press paste trap
     mobilePasteTrap.addEventListener('paste', e => {
       handlePasteEvent(e);
       setTimeout(() => {
@@ -728,18 +907,15 @@
         mobilePasteTrap.blur();
       }, 0);
     });
-
     mobilePasteTrap.addEventListener('input', () => {
       mobilePasteTrap.innerHTML = '';
     });
 
-    // Desktop global paste (Ctrl+V / Cmd+V)
     document.addEventListener('paste', e => {
       if (e.target === mobilePasteTrap) return;
       handlePasteEvent(e);
     });
 
-    // Clipboard Paste Button (Async Clipboard API fallback)
     async function pasteFromButton() {
       if (!navigator.clipboard || !navigator.clipboard.read) {
         showToast('Long-press canvas or use Ctrl+V to paste');
@@ -765,9 +941,27 @@
     document.getElementById('pasteBtn').addEventListener('click', pasteFromButton);
     document.getElementById('promptPasteBtn').addEventListener('click', pasteFromButton);
 
+    // Copy Image to Clipboard
+    async function copyImageToClipboard() {
+      if (!hasImage) return;
+      if (!navigator.clipboard || !window.ClipboardItem) {
+        showToast('Copy not supported in this browser — use Download');
+        return;
+      }
+      try {
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        showToast('Image copied to clipboard');
+      } catch {
+        showToast('Could not copy image — check clipboard permissions');
+      }
+    }
+
+    document.getElementById('copyHeaderBtn').addEventListener('click', copyImageToClipboard);
+    document.getElementById('copyExportBtn').addEventListener('click', copyImageToClipboard);
+
     // File Input & Drag-and-Drop
     fileInput.addEventListener('change', e => loadFile(e.target.files[0]));
-
     dropZone.addEventListener('dragover', e => {
       e.preventDefault();
       dropPrompt.classList.add('dragover');
@@ -778,6 +972,116 @@
       dropPrompt.classList.remove('dragover');
       if (e.dataTransfer.files.length) loadFile(e.dataTransfer.files[0]);
     });
+
+    // Zoom Controls
+    document.getElementById('zoomInBtn').addEventListener('click', () => {
+      zoomScale = Math.min(4, zoomScale * 1.25);
+      applyZoom();
+    });
+    document.getElementById('zoomOutBtn').addEventListener('click', () => {
+      zoomScale = Math.max(0.1, zoomScale / 1.25);
+      applyZoom();
+    });
+    document.getElementById('zoomFitBtn').addEventListener('click', fitToScreen);
+
+    dropZone.addEventListener('wheel', e => {
+      if (!hasImage || (!e.ctrlKey && !e.metaKey)) return;
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      zoomScale = Math.max(0.1, Math.min(4, zoomScale * factor));
+      applyZoom();
+    }, { passive: false });
+
+    // Brush Tool
+    function updatePasteTrapState() {
+      mobilePasteTrap.style.pointerEvents = (activeCropRatio !== null || brushEnabled) ? 'none' : 'auto';
+    }
+
+    function setBrushEnabled(enabled) {
+      brushEnabled = enabled;
+      if (enabled) cancelCrop();
+      brushToggleBtn.classList.toggle('active', enabled);
+      brushToggleBtn.textContent = enabled ? '✎ Brush On' : '✎ Brush Off';
+      canvasStage.classList.toggle('brush-mode', enabled);
+      updatePasteTrapState();
+    }
+
+    brushToggleBtn.addEventListener('click', () => {
+      if (!hasImage) return;
+      setBrushEnabled(!brushEnabled);
+    });
+
+    brushSizeInput.addEventListener('input', () => {
+      document.getElementById('val-brushSize').textContent = `${brushSizeInput.value}px`;
+    });
+    brushOpacityInput.addEventListener('input', () => {
+      document.getElementById('val-brushOpacity').textContent = `${brushOpacityInput.value}%`;
+    });
+
+    // Map screen pointer coords back to unrotated/unflipped image coords
+    function getDrawPoint(e) {
+      const rect = canvas.getBoundingClientRect();
+      const cx = ((e.clientX - rect.left) / rect.width) * canvas.width;
+      const cy = ((e.clientY - rect.top) / rect.height) * canvas.height;
+
+      let x = cx - canvas.width / 2;
+      let y = cy - canvas.height / 2;
+
+      const rad = (-state.rotate * Math.PI) / 180;
+      const rx = x * Math.cos(rad) - y * Math.sin(rad);
+      const ry = x * Math.sin(rad) + y * Math.cos(rad);
+
+      x = rx * state.flipH + image.naturalWidth / 2;
+      y = ry * state.flipV + image.naturalHeight / 2;
+
+      return { x, y };
+    }
+
+    canvasStage.addEventListener('pointerdown', e => {
+      if (!brushEnabled || !hasImage || activeCropRatio !== null) return;
+      e.preventDefault();
+      isDrawing = true;
+      lastPoint = getDrawPoint(e);
+      canvasStage.setPointerCapture(e.pointerId);
+
+      // Draw a dot on initial press
+      drawCtx.save();
+      drawCtx.globalAlpha = parseFloat(brushOpacityInput.value) / 100;
+      drawCtx.fillStyle = brushColorInput.value;
+      drawCtx.beginPath();
+      drawCtx.arc(lastPoint.x, lastPoint.y, parseFloat(brushSizeInput.value) / 2, 0, Math.PI * 2);
+      drawCtx.fill();
+      drawCtx.restore();
+      render();
+    });
+
+    canvasStage.addEventListener('pointermove', e => {
+      if (!isDrawing || !brushEnabled) return;
+      const pt = getDrawPoint(e);
+      drawCtx.save();
+      drawCtx.globalAlpha = parseFloat(brushOpacityInput.value) / 100;
+      drawCtx.strokeStyle = brushColorInput.value;
+      drawCtx.lineWidth = parseFloat(brushSizeInput.value);
+      drawCtx.lineCap = 'round';
+      drawCtx.lineJoin = 'round';
+      drawCtx.beginPath();
+      drawCtx.moveTo(lastPoint.x, lastPoint.y);
+      drawCtx.lineTo(pt.x, pt.y);
+      drawCtx.stroke();
+      drawCtx.restore();
+      lastPoint = pt;
+      render();
+    });
+
+    function stopDrawing() {
+      if (!isDrawing) return;
+      isDrawing = false;
+      lastPoint = null;
+      pushHistory();
+    }
+
+    canvasStage.addEventListener('pointerup', stopDrawing);
+    canvasStage.addEventListener('pointercancel', stopDrawing);
 
     // Crop Tool Logic
     function parseRatio(str) {
@@ -795,8 +1099,9 @@
 
     function startCrop(ratioKey) {
       if (!hasImage) return;
+      setBrushEnabled(false);
       activeCropRatio = parseRatio(ratioKey);
-      mobilePasteTrap.style.pointerEvents = 'none';
+      updatePasteTrapState();
       document.querySelectorAll('.crop-btn').forEach(b => {
         b.classList.toggle('active', b.dataset.ratio === ratioKey);
       });
@@ -818,13 +1123,7 @@
         }
       }
 
-      cropRect = {
-        x: (cw - w) / 2,
-        y: (ch - h) / 2,
-        w,
-        h
-      };
-
+      cropRect = { x: (cw - w) / 2, y: (ch - h) / 2, w, h };
       cropOverlay.style.display = 'block';
       cropActions.style.display = 'flex';
       updateCropBoxUI();
@@ -834,7 +1133,7 @@
       activeCropRatio = null;
       cropOverlay.style.display = 'none';
       cropActions.style.display = 'none';
-      mobilePasteTrap.style.pointerEvents = 'auto';
+      updatePasteTrapState();
       document.querySelectorAll('.crop-btn').forEach(b => b.classList.remove('active'));
     }
 
@@ -859,9 +1158,13 @@
       newImg.onload = () => {
         image = newImg;
         state = { ...defaultState };
+        drawCanvas.width = image.naturalWidth;
+        drawCanvas.height = image.naturalHeight;
+        drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
         cancelCrop();
         syncUI();
         render();
+        fitToScreen();
         pushHistory();
         showToast(`Cropped to ${sw} × ${sh}px`);
       };
@@ -874,7 +1177,6 @@
     document.getElementById('applyCropBtn').addEventListener('click', applyCrop);
     document.getElementById('cancelCropBtn').addEventListener('click', cancelCrop);
 
-    // Drag & Resize Crop Box
     cropBox.addEventListener('pointerdown', e => {
       e.preventDefault();
       dragMode = e.target === cropHandle ? 'resize' : 'move';
@@ -935,12 +1237,14 @@
       cancelCrop();
       state.rotate = (state.rotate - 90) % 360;
       render();
+      fitToScreen();
       pushHistory();
     });
     document.getElementById('rotateRight').addEventListener('click', () => {
       cancelCrop();
       state.rotate = (state.rotate + 90) % 360;
       render();
+      fitToScreen();
       pushHistory();
     });
     document.getElementById('flipH').addEventListener('click', () => {
@@ -971,17 +1275,36 @@
     function applyHistoryEntry(entry) {
       cancelCrop();
       state = { ...entry.state };
+
+      const restoreDraw = () => {
+        drawCanvas.width = image.naturalWidth;
+        drawCanvas.height = image.naturalHeight;
+        drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+        if (entry.drawSrc) {
+          const dImg = new Image();
+          dImg.onload = () => {
+            drawCtx.drawImage(dImg, 0, 0);
+            syncUI();
+            render();
+            fitToScreen();
+          };
+          dImg.src = entry.drawSrc;
+        } else {
+          syncUI();
+          render();
+          fitToScreen();
+        }
+      };
+
       if (image.src !== entry.src) {
         const img = new Image();
         img.onload = () => {
           image = img;
-          syncUI();
-          render();
+          restoreDraw();
         };
         img.src = entry.src;
       } else {
-        syncUI();
-        render();
+        restoreDraw();
       }
       updateHistoryButtons();
     }
@@ -1000,12 +1323,17 @@
     });
     document.getElementById('resetBtn').addEventListener('click', () => {
       cancelCrop();
+      setBrushEnabled(false);
       const img = new Image();
       img.onload = () => {
         image = img;
         state = { ...defaultState };
+        drawCanvas.width = image.naturalWidth;
+        drawCanvas.height = image.naturalHeight;
+        drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
         syncUI();
         render();
+        fitToScreen();
         pushHistory();
       };
       img.src = originalDataUrl;
