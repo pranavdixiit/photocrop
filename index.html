@@ -130,6 +130,22 @@
       overflow: hidden;
     }
 
+    /* Invisible long-press paste trap for mobile */
+    .mobile-paste-trap {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      opacity: 0;
+      background: transparent;
+      color: transparent;
+      caret-color: transparent;
+      border: none;
+      outline: none;
+      font-size: 16px; /* Prevents iOS auto-zoom on focus */
+      -webkit-user-select: text;
+      user-select: text;
+    }
+
     .canvas-stage {
       position: relative;
       display: none;
@@ -153,6 +169,7 @@
       display: none;
       pointer-events: none;
       overflow: hidden;
+      z-index: 10;
     }
 
     .crop-box {
@@ -181,6 +198,8 @@
     }
 
     .drop-prompt {
+      position: relative;
+      z-index: 6;
       border: 2px dashed var(--border);
       border-radius: 12px;
       padding: 48px 36px;
@@ -188,6 +207,11 @@
       color: var(--text-muted);
       transition: border-color 0.2s, background 0.2s;
       max-width: 460px;
+      pointer-events: none;
+    }
+
+    .drop-prompt .prompt-actions {
+      pointer-events: auto;
     }
 
     .drop-prompt.dragover {
@@ -400,9 +424,18 @@
 
   <div class="workspace">
     <main class="canvas-container" id="dropZone">
+      <div
+        id="mobilePasteTrap"
+        class="mobile-paste-trap"
+        contenteditable="true"
+        inputmode="none"
+        spellcheck="false"
+        aria-label="Long press to paste image"
+      ></div>
+
       <div class="drop-prompt" id="dropPrompt">
         <h2>Drop or paste an image</h2>
-        <p>Press <strong>Ctrl+V</strong> (or <strong>Cmd+V</strong>) to paste from clipboard, drag a file here, or browse your device.</p>
+        <p>Press <strong>Ctrl+V</strong> / <strong>Cmd+V</strong>, <strong>long-press</strong> the canvas on mobile to paste, drag a file here, or browse your device.</p>
         <div class="prompt-actions">
           <label class="file-label btn-primary" for="fileInput">Choose File</label>
           <button id="promptPasteBtn">Paste Image</button>
@@ -531,6 +564,7 @@
     const fileInput = document.getElementById('fileInput');
     const dropZone = document.getElementById('dropZone');
     const dropPrompt = document.getElementById('dropPrompt');
+    const mobilePasteTrap = document.getElementById('mobilePasteTrap');
     const toast = document.getElementById('toast');
 
     const cropOverlay = document.getElementById('cropOverlay');
@@ -671,25 +705,44 @@
       reader.readAsDataURL(file);
     }
 
-    // Clipboard Paste (Ctrl+V / Cmd+V)
-    document.addEventListener('paste', e => {
+    function handlePasteEvent(e) {
       const items = e.clipboardData && e.clipboardData.items;
-      if (!items) return;
+      if (!items) return false;
       for (const item of items) {
         if (item.type.startsWith('image/')) {
           e.preventDefault();
           const file = item.getAsFile();
           loadFile(file);
           showToast('Image pasted from clipboard');
-          return;
+          return true;
         }
       }
+      return false;
+    }
+
+    // Mobile long-press paste trap
+    mobilePasteTrap.addEventListener('paste', e => {
+      handlePasteEvent(e);
+      setTimeout(() => {
+        mobilePasteTrap.innerHTML = '';
+        mobilePasteTrap.blur();
+      }, 0);
     });
 
-    // Clipboard Paste Button (Async Clipboard API)
+    mobilePasteTrap.addEventListener('input', () => {
+      mobilePasteTrap.innerHTML = '';
+    });
+
+    // Desktop global paste (Ctrl+V / Cmd+V)
+    document.addEventListener('paste', e => {
+      if (e.target === mobilePasteTrap) return;
+      handlePasteEvent(e);
+    });
+
+    // Clipboard Paste Button (Async Clipboard API fallback)
     async function pasteFromButton() {
       if (!navigator.clipboard || !navigator.clipboard.read) {
-        showToast('Use Ctrl+V / Cmd+V to paste directly');
+        showToast('Long-press canvas or use Ctrl+V to paste');
         return;
       }
       try {
@@ -705,7 +758,7 @@
         }
         showToast('No image found in clipboard');
       } catch {
-        showToast('Permission denied — press Ctrl+V / Cmd+V instead');
+        showToast('Long-press canvas to paste on mobile');
       }
     }
 
@@ -743,6 +796,7 @@
     function startCrop(ratioKey) {
       if (!hasImage) return;
       activeCropRatio = parseRatio(ratioKey);
+      mobilePasteTrap.style.pointerEvents = 'none';
       document.querySelectorAll('.crop-btn').forEach(b => {
         b.classList.toggle('active', b.dataset.ratio === ratioKey);
       });
@@ -780,6 +834,7 @@
       activeCropRatio = null;
       cropOverlay.style.display = 'none';
       cropActions.style.display = 'none';
+      mobilePasteTrap.style.pointerEvents = 'auto';
       document.querySelectorAll('.crop-btn').forEach(b => b.classList.remove('active'));
     }
 
@@ -794,7 +849,6 @@
       const sw = Math.max(1, Math.round(cropRect.w * scaleX));
       const sh = Math.max(1, Math.round(cropRect.h * scaleY));
 
-      // Bake current canvas output into a new cropped base image
       const temp = document.createElement('canvas');
       temp.width = sw;
       temp.height = sh;
