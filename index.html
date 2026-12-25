@@ -151,16 +151,6 @@
     }
 
     /* Invisible long-press paste trap for mobile */
-    .mobile-paste-trap {
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 0;
-      height: 0;
-      opacity: 0;
-      pointer-events: none;
-    }
-
     .stage-paste-trap {
       position: absolute;
       inset: 0;
@@ -188,6 +178,17 @@
       display: block;
       width: 100%;
       height: 100%;
+      border-radius: 4px;
+    }
+
+    .wm-overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 8;
+      opacity: 0.55;
       border-radius: 4px;
     }
 
@@ -348,6 +349,19 @@
       background: var(--bg-input);
       padding: 2px;
       cursor: pointer;
+    }
+
+    /* Watermark Removal Panel */
+    .wm-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .wm-full-btn {
+      width: 100%;
+      margin-top: 6px;
     }
 
     /* Transform Buttons */
@@ -533,6 +547,7 @@
 
           <div class="canvas-stage" id="canvasStage">
             <canvas id="canvas"></canvas>
+            <canvas id="wmMaskOverlay" class="wm-overlay"></canvas>
             <div class="crop-overlay" id="cropOverlay">
               <div class="crop-box" id="cropBox">
                 <div class="crop-handle" id="cropHandle"></div>
@@ -567,6 +582,25 @@
           <div class="control-label"><span>Opacity</span><span class="val" id="val-brushOpacity">100%</span></div>
           <input type="range" id="brushOpacity" min="10" max="100" value="100" disabled />
         </div>
+      </div>
+
+      <!-- Watermark Removal -->
+      <div class="panel-section">
+        <div class="panel-title">Watermark Removal</div>
+        <div class="wm-actions">
+          <button id="wmAutoDetectBtn" disabled>Auto-Detect</button>
+          <button id="wmMaskBrushBtn" disabled>Mask Brush</button>
+        </div>
+        <div class="control-group">
+          <div class="control-label"><span>Sensitivity</span><span class="val" id="val-wmSensitivity">35</span></div>
+          <input type="range" id="wmSensitivity" min="10" max="80" value="35" disabled />
+        </div>
+        <div class="control-group">
+          <div class="control-label"><span>Inpaint Strength</span><span class="val" id="val-wmPasses">25</span></div>
+          <input type="range" id="wmPasses" min="5" max="60" value="25" disabled />
+        </div>
+        <button id="wmRemoveBtn" class="btn-primary wm-full-btn" disabled>Remove Watermark</button>
+        <button id="wmClearMaskBtn" class="wm-full-btn" disabled>Clear Mask</button>
       </div>
 
       <!-- Crop Tool -->
@@ -697,6 +731,15 @@
     const brushSizeInput = document.getElementById('brushSize');
     const brushOpacityInput = document.getElementById('brushOpacity');
 
+    const wmMaskOverlay = document.getElementById('wmMaskOverlay');
+    const wmMaskCtx = wmMaskOverlay.getContext('2d');
+    const wmAutoDetectBtn = document.getElementById('wmAutoDetectBtn');
+    const wmMaskBrushBtn = document.getElementById('wmMaskBrushBtn');
+    const wmRemoveBtn = document.getElementById('wmRemoveBtn');
+    const wmClearMaskBtn = document.getElementById('wmClearMaskBtn');
+    const wmSensitivityInput = document.getElementById('wmSensitivity');
+    const wmPassesInput = document.getElementById('wmPasses');
+
     const defaultState = {
       brightness: 100,
       contrast: 100,
@@ -738,6 +781,11 @@
     const drawCanvas = document.createElement('canvas');
     const drawCtx = drawCanvas.getContext('2d');
 
+    // Watermark state
+    let wmMaskMode = false;
+    let wmMaskData = null;
+    let wmDrawing = false;
+
     // Crop state
     let activeCropRatio = null;
     let cropRect = { x: 0, y: 0, w: 0, h: 0 };
@@ -751,6 +799,10 @@
       toast.classList.add('show');
       clearTimeout(showToast._t);
       showToast._t = setTimeout(() => toast.classList.remove('show'), 2200);
+    }
+
+    function updatePasteTrapState() {
+      mobilePasteTrap.style.pointerEvents = (activeCropRatio !== null || brushEnabled || wmMaskMode) ? 'none' : 'auto';
     }
 
     function setControlsEnabled(enabled) {
@@ -853,6 +905,8 @@
     function loadDataUrl(dataUrl, filename = 'pasted-image') {
       cancelCrop();
       setBrushEnabled(false);
+      setWmMaskMode(false);
+      clearWmMask();
       originalDataUrl = dataUrl;
       originalFilename = filename;
       const newImg = new Image();
@@ -993,16 +1047,15 @@
     }, { passive: false });
 
     // Brush Tool
-    function updatePasteTrapState() {
-      mobilePasteTrap.style.pointerEvents = (activeCropRatio !== null || brushEnabled) ? 'none' : 'auto';
-    }
-
     function setBrushEnabled(enabled) {
       brushEnabled = enabled;
-      if (enabled) cancelCrop();
+      if (enabled) {
+        cancelCrop();
+        setWmMaskMode(false);
+      }
       brushToggleBtn.classList.toggle('active', enabled);
       brushToggleBtn.textContent = enabled ? '✎ Brush On' : '✎ Brush Off';
-      canvasStage.classList.toggle('brush-mode', enabled);
+      canvasStage.classList.toggle('brush-mode', enabled || wmMaskMode);
       updatePasteTrapState();
     }
 
@@ -1037,51 +1090,328 @@
       return { x, y };
     }
 
-    canvasStage.addEventListener('pointerdown', e => {
-      if (!brushEnabled || !hasImage || activeCropRatio !== null) return;
-      e.preventDefault();
-      isDrawing = true;
-      lastPoint = getDrawPoint(e);
-      canvasStage.setPointerCapture(e.pointerId);
+    // Watermark Mask Helpers
+    wmSensitivityInput.addEventListener('input', () => {
+      document.getElementById('val-wmSensitivity').textContent = wmSensitivityInput.value;
+    });
+    wmPassesInput.addEventListener('input', () => {
+      document.getElementById('val-wmPasses').textContent = wmPassesInput.value;
+    });
 
-      // Draw a dot on initial press
-      drawCtx.save();
-      drawCtx.globalAlpha = parseFloat(brushOpacityInput.value) / 100;
-      drawCtx.fillStyle = brushColorInput.value;
-      drawCtx.beginPath();
-      drawCtx.arc(lastPoint.x, lastPoint.y, parseFloat(brushSizeInput.value) / 2, 0, Math.PI * 2);
-      drawCtx.fill();
-      drawCtx.restore();
-      render();
+    function ensureWmMask() {
+      if (!canvas.width || !canvas.height) return;
+      if (wmMaskOverlay.width !== canvas.width || wmMaskOverlay.height !== canvas.height) {
+        wmMaskOverlay.width = canvas.width;
+        wmMaskOverlay.height = canvas.height;
+      }
+      if (!wmMaskData || wmMaskData.length !== canvas.width * canvas.height) {
+        wmMaskData = new Uint8Array(canvas.width * canvas.height);
+      }
+    }
+
+    function renderWmMaskOverlay() {
+      ensureWmMask();
+      const w = canvas.width;
+      const h = canvas.height;
+      const imgData = wmMaskCtx.createImageData(w, h);
+      const d = imgData.data;
+      for (let i = 0; i < wmMaskData.length; i++) {
+        if (wmMaskData[i]) {
+          const p = i * 4;
+          d[p] = 239;
+          d[p + 1] = 68;
+          d[p + 2] = 68;
+          d[p + 3] = 200;
+        }
+      }
+      wmMaskCtx.putImageData(imgData, 0, 0);
+    }
+
+    function clearWmMask() {
+      if (wmMaskData) wmMaskData.fill(0);
+      wmMaskCtx.clearRect(0, 0, wmMaskOverlay.width, wmMaskOverlay.height);
+    }
+
+    function setWmMaskMode(enabled) {
+      wmMaskMode = enabled;
+      if (enabled) {
+        cancelCrop();
+        setBrushEnabled(false);
+      }
+      wmMaskBrushBtn.classList.toggle('active', enabled);
+      wmMaskBrushBtn.textContent = enabled ? 'Mask On' : 'Mask Brush';
+      canvasStage.classList.toggle('brush-mode', enabled || brushEnabled);
+      updatePasteTrapState();
+    }
+
+    wmMaskBrushBtn.addEventListener('click', () => {
+      if (!hasImage) return;
+      ensureWmMask();
+      setWmMaskMode(!wmMaskMode);
+    });
+
+    wmClearMaskBtn.addEventListener('click', () => {
+      clearWmMask();
+      showToast('Watermark mask cleared');
+    });
+
+    function paintWmMaskAt(e) {
+      const rect = canvas.getBoundingClientRect();
+      const cx = Math.floor(((e.clientX - rect.left) / rect.width) * canvas.width);
+      const cy = Math.floor(((e.clientY - rect.top) / rect.height) * canvas.height);
+      const radius = Math.max(4, parseInt(brushSizeInput.value, 10) || 12);
+      const r2 = radius * radius;
+      const w = canvas.width;
+      const h = canvas.height;
+
+      for (let dy = -radius; dy <= radius; dy++) {
+        const y = cy + dy;
+        if (y < 0 || y >= h) continue;
+        for (let dx = -radius; dx <= radius; dx++) {
+          const x = cx + dx;
+          if (x < 0 || x >= w) continue;
+          if (dx * dx + dy * dy <= r2) {
+            wmMaskData[y * w + x] = 1;
+          }
+        }
+      }
+      renderWmMaskOverlay();
+    }
+
+    // Combined Pointer Handling for Brush & Watermark Mask Brush
+    canvasStage.addEventListener('pointerdown', e => {
+      if (!hasImage || activeCropRatio !== null) return;
+
+      if (wmMaskMode) {
+        e.preventDefault();
+        ensureWmMask();
+        wmDrawing = true;
+        paintWmMaskAt(e);
+        canvasStage.setPointerCapture(e.pointerId);
+        return;
+      }
+
+      if (brushEnabled) {
+        e.preventDefault();
+        isDrawing = true;
+        lastPoint = getDrawPoint(e);
+        canvasStage.setPointerCapture(e.pointerId);
+
+        drawCtx.save();
+        drawCtx.globalAlpha = parseFloat(brushOpacityInput.value) / 100;
+        drawCtx.fillStyle = brushColorInput.value;
+        drawCtx.beginPath();
+        drawCtx.arc(lastPoint.x, lastPoint.y, parseFloat(brushSizeInput.value) / 2, 0, Math.PI * 2);
+        drawCtx.fill();
+        drawCtx.restore();
+        render();
+      }
     });
 
     canvasStage.addEventListener('pointermove', e => {
-      if (!isDrawing || !brushEnabled) return;
-      const pt = getDrawPoint(e);
-      drawCtx.save();
-      drawCtx.globalAlpha = parseFloat(brushOpacityInput.value) / 100;
-      drawCtx.strokeStyle = brushColorInput.value;
-      drawCtx.lineWidth = parseFloat(brushSizeInput.value);
-      drawCtx.lineCap = 'round';
-      drawCtx.lineJoin = 'round';
-      drawCtx.beginPath();
-      drawCtx.moveTo(lastPoint.x, lastPoint.y);
-      drawCtx.lineTo(pt.x, pt.y);
-      drawCtx.stroke();
-      drawCtx.restore();
-      lastPoint = pt;
-      render();
+      if (wmDrawing && wmMaskMode) {
+        paintWmMaskAt(e);
+        return;
+      }
+      if (isDrawing && brushEnabled) {
+        const pt = getDrawPoint(e);
+        drawCtx.save();
+        drawCtx.globalAlpha = parseFloat(brushOpacityInput.value) / 100;
+        drawCtx.strokeStyle = brushColorInput.value;
+        drawCtx.lineWidth = parseFloat(brushSizeInput.value);
+        drawCtx.lineCap = 'round';
+        drawCtx.lineJoin = 'round';
+        drawCtx.beginPath();
+        drawCtx.moveTo(lastPoint.x, lastPoint.y);
+        drawCtx.lineTo(pt.x, pt.y);
+        drawCtx.stroke();
+        drawCtx.restore();
+        lastPoint = pt;
+        render();
+      }
     });
 
-    function stopDrawing() {
-      if (!isDrawing) return;
-      isDrawing = false;
-      lastPoint = null;
-      pushHistory();
+    function stopStagePointer() {
+      wmDrawing = false;
+      if (isDrawing) {
+        isDrawing = false;
+        lastPoint = null;
+        pushHistory();
+      }
     }
 
-    canvasStage.addEventListener('pointerup', stopDrawing);
-    canvasStage.addEventListener('pointercancel', stopDrawing);
+    canvasStage.addEventListener('pointerup', stopStagePointer);
+    canvasStage.addEventListener('pointercancel', stopStagePointer);
+
+    // Auto-Detect Watermarks
+    wmAutoDetectBtn.addEventListener('click', () => {
+      if (!hasImage) return;
+      ensureWmMask();
+      clearWmMask();
+
+      const w = canvas.width;
+      const h = canvas.height;
+      const srcData = ctx.getImageData(0, 0, w, h).data;
+      const sensitivity = parseInt(wmSensitivityInput.value, 10);
+      const lum = new Float32Array(w * h);
+
+      for (let i = 0; i < w * h; i++) {
+        const p = i * 4;
+        lum[i] = 0.299 * srcData[p] + 0.587 * srcData[p + 1] + 0.114 * srcData[p + 2];
+      }
+
+      const r = 6;
+      const diffThreshold = Math.max(12, 65 - sensitivity * 0.65);
+
+      let detected = 0;
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const idx = y * w + x;
+          const p = idx * 4;
+          const red = srcData[p], green = srcData[p + 1], blue = srcData[p + 2];
+
+          const x0 = Math.max(0, x - r), x1 = Math.min(w - 1, x + r);
+          const y0 = Math.max(0, y - r), y1 = Math.min(h - 1, y + r);
+          const bgLum = (lum[y * w + x0] + lum[y * w + x1] + lum[y0 * w + x] + lum[y1 * w + x]) * 0.25;
+
+          const delta = Math.abs(lum[idx] - bgLum);
+          const maxC = Math.max(red, green, blue);
+          const minC = Math.min(red, green, blue);
+          const sat = maxC === 0 ? 0 : (maxC - minC) / maxC;
+
+          const isCorner = (x < w * 0.22 || x > w * 0.78) && (y < h * 0.18 || y > h * 0.82);
+          const isNeutralOverlay = sat < 0.28 && delta > diffThreshold;
+          const isCornerBadge = isCorner && delta > diffThreshold * 0.8;
+
+          if (isNeutralOverlay || isCornerBadge) {
+            wmMaskData[idx] = 1;
+            detected++;
+          }
+        }
+      }
+
+      // Dilate mask by 1px to cover anti-aliased edges
+      const dilated = new Uint8Array(wmMaskData);
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const idx = y * w + x;
+          if (wmMaskData[idx]) {
+            dilated[idx - 1] = 1;
+            dilated[idx + 1] = 1;
+            dilated[idx - w] = 1;
+            dilated[idx + w] = 1;
+          }
+        }
+      }
+      wmMaskData = dilated;
+      renderWmMaskOverlay();
+
+      if (detected === 0) {
+        showToast('No watermark detected — raise Sensitivity or use Mask Brush');
+      } else {
+        showToast('Watermark area highlighted — refine with Mask Brush or click Remove');
+      }
+    });
+
+    // Multi-Pass Inward Diffusion Inpainting
+    wmRemoveBtn.addEventListener('click', () => {
+      if (!hasImage || !wmMaskData) return;
+      const w = canvas.width;
+      const h = canvas.height;
+      const hasMask = wmMaskData.some(v => v === 1);
+      if (!hasMask) {
+        showToast('Run Auto-Detect or paint a mask first');
+        return;
+      }
+
+      const imageData = ctx.getImageData(0, 0, w, h);
+      const data = imageData.data;
+      const known = new Uint8Array(w * h);
+      for (let i = 0; i < w * h; i++) known[i] = wmMaskData[i] ? 0 : 1;
+
+      const passes = parseInt(wmPassesInput.value, 10) || 25;
+      const offsets = [
+        [-1, 0, 1.0], [1, 0, 1.0], [0, -1, 1.0], [0, 1, 1.0],
+        [-1, -1, 0.7], [1, -1, 0.7], [-1, 1, 0.7], [1, 1, 0.7]
+      ];
+
+      for (let pass = 0; pass < passes; pass++) {
+        const nextKnown = [];
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            const idx = y * w + x;
+            if (known[idx]) continue;
+
+            let rSum = 0, gSum = 0, bSum = 0, wSum = 0;
+            for (let k = 0; k < offsets.length; k++) {
+              const [dx, dy, weight] = offsets[k];
+              const nIdx = (y + dy) * w + (x + dx);
+              if (known[nIdx]) {
+                const p = nIdx * 4;
+                rSum += data[p] * weight;
+                gSum += data[p + 1] * weight;
+                bSum += data[p + 2] * weight;
+                wSum += weight;
+              }
+            }
+
+            if (wSum > 0) {
+              const p = idx * 4;
+              data[p] = rSum / wSum;
+              data[p + 1] = gSum / wSum;
+              data[p + 2] = bSum / wSum;
+              data[p + 3] = 255;
+              nextKnown.push(idx);
+            }
+          }
+        }
+
+        if (nextKnown.length === 0) break;
+        for (let i = 0; i < nextKnown.length; i++) known[nextKnown[i]] = 1;
+      }
+
+      // Smooth seams over masked pixels
+      const copy = new Uint8ClampedArray(data);
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const idx = y * w + x;
+          if (!wmMaskData[idx]) continue;
+          let rSum = 0, gSum = 0, bSum = 0, count = 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              const p = ((y + dy) * w + (x + dx)) * 4;
+              rSum += copy[p];
+              gSum += copy[p + 1];
+              bSum += copy[p + 2];
+              count++;
+            }
+          }
+          const p = idx * 4;
+          data[p] = rSum / count;
+          data[p + 1] = gSum / count;
+          data[p + 2] = bSum / count;
+        }
+      }
+
+      ctx.putImageData(imageData, 0, 0);
+
+      const resultUrl = canvas.toDataURL('image/png');
+      const newImg = new Image();
+      newImg.onload = () => {
+        image = newImg;
+        state = { ...defaultState };
+        drawCanvas.width = image.naturalWidth;
+        drawCanvas.height = image.naturalHeight;
+        drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+        clearWmMask();
+        setWmMaskMode(false);
+        syncUI();
+        render();
+        pushHistory();
+        showToast('Watermark removed');
+      };
+      newImg.src = resultUrl;
+    });
 
     // Crop Tool Logic
     function parseRatio(str) {
@@ -1100,6 +1430,7 @@
     function startCrop(ratioKey) {
       if (!hasImage) return;
       setBrushEnabled(false);
+      setWmMaskMode(false);
       activeCropRatio = parseRatio(ratioKey);
       updatePasteTrapState();
       document.querySelectorAll('.crop-btn').forEach(b => {
@@ -1161,6 +1492,7 @@
         drawCanvas.width = image.naturalWidth;
         drawCanvas.height = image.naturalHeight;
         drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+        clearWmMask();
         cancelCrop();
         syncUI();
         render();
@@ -1235,6 +1567,7 @@
     // Transforms
     document.getElementById('rotateLeft').addEventListener('click', () => {
       cancelCrop();
+      clearWmMask();
       state.rotate = (state.rotate - 90) % 360;
       render();
       fitToScreen();
@@ -1242,6 +1575,7 @@
     });
     document.getElementById('rotateRight').addEventListener('click', () => {
       cancelCrop();
+      clearWmMask();
       state.rotate = (state.rotate + 90) % 360;
       render();
       fitToScreen();
@@ -1249,12 +1583,14 @@
     });
     document.getElementById('flipH').addEventListener('click', () => {
       cancelCrop();
+      clearWmMask();
       state.flipH *= -1;
       render();
       pushHistory();
     });
     document.getElementById('flipV').addEventListener('click', () => {
       cancelCrop();
+      clearWmMask();
       state.flipV *= -1;
       render();
       pushHistory();
@@ -1274,6 +1610,7 @@
     // History & Reset
     function applyHistoryEntry(entry) {
       cancelCrop();
+      clearWmMask();
       state = { ...entry.state };
 
       const restoreDraw = () => {
@@ -1324,6 +1661,8 @@
     document.getElementById('resetBtn').addEventListener('click', () => {
       cancelCrop();
       setBrushEnabled(false);
+      setWmMaskMode(false);
+      clearWmMask();
       const img = new Image();
       img.onload = () => {
         image = img;
